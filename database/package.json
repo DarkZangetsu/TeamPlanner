@@ -1,0 +1,16 @@
+{
+  "name": "database-scripts",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Scripts utilitaires pour la base de données",
+  "scripts": {
+    "creer-admin": "node creer-admin.js",
+    "generer-hash": "node generer-mot-de-passe.js"
+  },
+  "dependencies": {
+    "bcrypt": "^5.1.1",
+    "pg": "^8.11.3",
+    "dotenv": "^16.3.1"
+  }
+}
+
