@@ -28,9 +28,17 @@ function Header() {
         <div className="flex items-center space-x-4">
           {/* Informations utilisateur */}
           <div className="flex items-center space-x-3 px-4 py-2 bg-gris-50 rounded-lg">
-            <div className="bg-bleu-ciel-500 p-2 rounded-full">
-              <User className="w-4 h-4 text-white" />
-            </div>
+            {utilisateur?.photo_profil ? (
+              <img
+                src={utilisateur.photo_profil}
+                alt={`${utilisateur?.nom} ${utilisateur?.prenom}`}
+                className="w-10 h-10 rounded-full object-cover border-2 border-bleu-ciel-500"
+              />
+            ) : (
+              <div className="bg-bleu-ciel-500 p-2 rounded-full">
+                <User className="w-4 h-4 text-white" />
+              </div>
+            )}
             <div>
               <p className="text-sm font-medium text-gris-800">
                 {utilisateur?.nom} {utilisateur?.prenom}
