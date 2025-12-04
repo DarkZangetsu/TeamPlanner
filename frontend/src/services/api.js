@@ -143,8 +143,8 @@ export const absencesService = {
  * Service de gestion des plannings
  */
 export const planningsService = {
-  obtenirTous: () =>
-    api.get('/plannings/liste/tous'),
+  obtenirTous: (params) =>
+    api.get('/plannings/liste/tous', { params }),
 
   obtenirParPeriode: (mois, annee) =>
     api.get(`/plannings/${mois}/${annee}`),
@@ -173,8 +173,8 @@ export const planningsService = {
   valider: (idPlanning) =>
     api.put(`/plannings/${idPlanning}/valider`),
 
-  obtenirHistorique: (idPlanning) =>
-    api.get(`/plannings/historique/${idPlanning}`),
+  obtenirHistorique: (idPlanning, params) =>
+    api.get(`/plannings/historique/${idPlanning}`, { params }),
 };
 
 export default api;

@@ -570,13 +570,29 @@ export const regenererPlanning = async (req, res) => {
 export const obtenirHistorique = async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
+        const { dateDebut, dateFin } = req.query;
 
-        const resultat = await requete(
-            `SELECT * FROM historique_plannings 
-             WHERE id_planning = $1 
-             ORDER BY date_action DESC`,
-            [id]
-        );
+        let requeteSQL = `SELECT * FROM historique_plannings WHERE id_planning = $1`;
+        const parametres = [id];
+        let indexParam = 2;
+
+        // Filtrer par date de début si fournie
+        if (dateDebut) {
+            requeteSQL += ` AND DATE(date_action) >= $${indexParam}`;
+            parametres.push(dateDebut);
+            indexParam++;
+        }
+
+        // Filtrer par date de fin si fournie
+        if (dateFin) {
+            requeteSQL += ` AND DATE(date_action) <= $${indexParam}`;
+            parametres.push(dateFin);
+            indexParam++;
+        }
+
+        requeteSQL += ' ORDER BY date_action DESC';
+
+        const resultat = await requete(requeteSQL, parametres);
 
         res.json({
             total: resultat.rowCount,
@@ -642,10 +658,35 @@ export const validerPlanning = async (req, res) => {
  */
 export const obtenirTousLesPlannings = async (req, res) => {
     try {
-        const resultat = await requete(
-            'SELECT * FROM plannings ORDER BY annee DESC, mois DESC',
-            []
-        );
+        const { mois, annee } = req.query;
+        
+        let requeteSQL = 'SELECT * FROM plannings WHERE 1=1';
+        const parametres = [];
+        let indexParam = 1;
+
+        // Filtrer par mois si fourni
+        if (mois) {
+            const moisInt = parseInt(mois, 10);
+            if (moisInt >= 1 && moisInt <= 12) {
+                requeteSQL += ` AND mois = $${indexParam}`;
+                parametres.push(moisInt);
+                indexParam++;
+            }
+        }
+
+        // Filtrer par année si fournie
+        if (annee) {
+            const anneeInt = parseInt(annee, 10);
+            if (anneeInt >= 2020 && anneeInt <= 2100) {
+                requeteSQL += ` AND annee = $${indexParam}`;
+                parametres.push(anneeInt);
+                indexParam++;
+            }
+        }
+
+        requeteSQL += ' ORDER BY annee DESC, mois DESC';
+
+        const resultat = await requete(requeteSQL, parametres);
 
         res.json({
             total: resultat.rowCount,

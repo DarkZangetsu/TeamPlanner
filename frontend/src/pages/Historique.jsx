@@ -1,17 +1,27 @@
 import React, { useState, useEffect } from 'react';
-import { Search, History as HistoryIcon } from 'lucide-react';
+import { Search, History as HistoryIcon, Filter, X } from 'lucide-react';
 import { planningsService, agentsService } from '../services/api';
 import toast from 'react-hot-toast';
-import { format } from 'date-fns';
+import { format, startOfYear, endOfYear, startOfMonth, endOfMonth } from 'date-fns';
 import { fr } from 'date-fns/locale';
 
 function Historique() {
   const [plannings, setPlannings] = useState([]);
+  const [planningsFiltres, setPlanningsFiltres] = useState([]);
   const [planningSelectionne, setPlanningSelectionne] = useState(null);
   const [historique, setHistorique] = useState([]);
+  const [historiqueFiltre, setHistoriqueFiltre] = useState([]);
   const [chargement, setChargement] = useState(true);
   const [chargementHistorique, setChargementHistorique] = useState(false);
   const [agents, setAgents] = useState([]);
+  
+  // Filtres pour les plannings
+  const [filtreMois, setFiltreMois] = useState('');
+  const [filtreAnnee, setFiltreAnnee] = useState('');
+  
+  // Filtres pour l'historique
+  const [filtreDateDebut, setFiltreDateDebut] = useState('');
+  const [filtreDateFin, setFiltreDateFin] = useState('');
 
   // Charger les agents une fois au démarrage
   useEffect(() => {
@@ -163,10 +173,25 @@ function Historique() {
     chargerPlannings();
   }, []);
 
-  const chargerPlannings = async () => {
+  useEffect(() => {
+    appliquerFiltresPlannings();
+  }, [plannings, filtreMois, filtreAnnee]);
+
+  useEffect(() => {
+    appliquerFiltresHistorique();
+  }, [historique, filtreDateDebut, filtreDateFin]);
+
+  const chargerPlannings = async (moisFiltre = null, anneeFiltre = null) => {
     try {
       setChargement(true);
-      const reponse = await planningsService.obtenirTous();
+      const params = {};
+      const mois = moisFiltre !== null ? moisFiltre : filtreMois;
+      const annee = anneeFiltre !== null ? anneeFiltre : filtreAnnee;
+      
+      if (mois) params.mois = mois;
+      if (annee) params.annee = annee;
+      
+      const reponse = await planningsService.obtenirTous(params);
       setPlannings(reponse.data.plannings);
     } catch (erreur) {
       toast.error('Erreur lors du chargement des plannings');
@@ -175,17 +200,81 @@ function Historique() {
     }
   };
 
+  const appliquerFiltresPlannings = () => {
+    let filtres = [...plannings];
+    
+    if (filtreMois) {
+      filtres = filtres.filter(p => p.mois === parseInt(filtreMois, 10));
+    }
+    
+    if (filtreAnnee) {
+      filtres = filtres.filter(p => p.annee === parseInt(filtreAnnee, 10));
+    }
+    
+    setPlanningsFiltres(filtres);
+  };
+
+  const appliquerFiltresHistorique = () => {
+    let filtres = [...historique];
+    
+    if (filtreDateDebut) {
+      const dateDebut = new Date(filtreDateDebut);
+      dateDebut.setHours(0, 0, 0, 0);
+      filtres = filtres.filter(h => {
+        const dateAction = new Date(h.date_action);
+        dateAction.setHours(0, 0, 0, 0);
+        return dateAction >= dateDebut;
+      });
+    }
+    
+    if (filtreDateFin) {
+      const dateFin = new Date(filtreDateFin);
+      dateFin.setHours(23, 59, 59, 999); // Inclure toute la journée
+      filtres = filtres.filter(h => {
+        const dateAction = new Date(h.date_action);
+        return dateAction <= dateFin;
+      });
+    }
+    
+    setHistoriqueFiltre(filtres);
+  };
+
   const chargerHistorique = async (idPlanning) => {
     try {
       setChargementHistorique(true);
       setPlanningSelectionne(idPlanning);
-      const reponse = await planningsService.obtenirHistorique(idPlanning);
+      
+      const params = {};
+      if (filtreDateDebut) params.dateDebut = filtreDateDebut;
+      if (filtreDateFin) params.dateFin = filtreDateFin;
+      
+      const reponse = await planningsService.obtenirHistorique(idPlanning, params);
       setHistorique(reponse.data.historique);
     } catch (erreur) {
       toast.error('Erreur lors du chargement de l\'historique');
     } finally {
       setChargementHistorique(false);
     }
+  };
+
+  const reinitialiserFiltresPlannings = () => {
+    setFiltreMois('');
+    setFiltreAnnee('');
+    chargerPlannings('', '');
+  };
+
+  const reinitialiserFiltresHistorique = () => {
+    setFiltreDateDebut('');
+    setFiltreDateFin('');
+    if (planningSelectionne) {
+      chargerHistorique(planningSelectionne);
+    }
+  };
+
+  // Obtenir les années uniques des plannings
+  const obtenirAnneesUniques = () => {
+    const annees = [...new Set(plannings.map(p => p.annee))].sort((a, b) => b - a);
+    return annees;
   };
 
   if (chargement) {
@@ -211,10 +300,62 @@ function Historique() {
         <div className="lg:col-span-1">
           <div className="bg-white rounded-lg shadow">
             <div className="p-4 border-b border-gris-200">
-              <h2 className="font-bold text-gris-800">Plannings</h2>
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="font-bold text-gris-800">Plannings</h2>
+                {(filtreMois || filtreAnnee) && (
+                  <button
+                    onClick={reinitialiserFiltresPlannings}
+                    className="text-xs text-bleu-ciel-500 hover:text-bleu-ciel-600 flex items-center space-x-1"
+                    title="Réinitialiser les filtres"
+                  >
+                    <X className="w-3 h-3" />
+                    <span>Réinitialiser</span>
+                  </button>
+                )}
+              </div>
+              
+              {/* Filtres pour les plannings */}
+              <div className="space-y-2 mb-3">
+                <div className="flex items-center space-x-2">
+                  <Filter className="w-4 h-4 text-gris-500" />
+                  <span className="text-xs font-medium text-gris-600">Filtres :</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={filtreMois}
+                    onChange={(e) => {
+                      const nouveauMois = e.target.value;
+                      setFiltreMois(nouveauMois);
+                      chargerPlannings(nouveauMois, null);
+                    }}
+                    className="text-xs px-2 py-1 border border-gris-300 rounded focus:ring-1 focus:ring-bleu-ciel-500 focus:border-transparent"
+                  >
+                    <option value="">Tous les mois</option>
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(mois => (
+                      <option key={mois} value={mois}>
+                        {format(new Date(2024, mois - 1), 'MMMM', { locale: fr })}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={filtreAnnee}
+                    onChange={(e) => {
+                      const nouvelleAnnee = e.target.value;
+                      setFiltreAnnee(nouvelleAnnee);
+                      chargerPlannings(null, nouvelleAnnee);
+                    }}
+                    className="text-xs px-2 py-1 border border-gris-300 rounded focus:ring-1 focus:ring-bleu-ciel-500 focus:border-transparent"
+                  >
+                    <option value="">Toutes les années</option>
+                    {obtenirAnneesUniques().map(annee => (
+                      <option key={annee} value={annee}>{annee}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
             </div>
             <div className="divide-y divide-gris-200 max-h-[600px] overflow-y-auto">
-              {plannings.map((planning) => (
+              {planningsFiltres.map((planning) => (
                 <button
                   key={planning.id_planning}
                   onClick={() => chargerHistorique(planning.id_planning)}
@@ -240,9 +381,11 @@ function Historique() {
                 </button>
               ))}
             </div>
-            {plannings.length === 0 && (
+            {planningsFiltres.length === 0 && (
               <div className="p-8 text-center text-gris-500">
-                Aucun planning trouvé
+                {plannings.length === 0 
+                  ? 'Aucun planning trouvé'
+                  : 'Aucun planning ne correspond aux filtres'}
               </div>
             )}
           </div>
@@ -252,7 +395,59 @@ function Historique() {
         <div className="lg:col-span-2">
           <div className="bg-white rounded-lg shadow">
             <div className="p-4 border-b border-gris-200">
-              <h2 className="font-bold text-gris-800">Modifications</h2>
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="font-bold text-gris-800">Modifications</h2>
+                {planningSelectionne && (filtreDateDebut || filtreDateFin) && (
+                  <button
+                    onClick={reinitialiserFiltresHistorique}
+                    className="text-xs text-bleu-ciel-500 hover:text-bleu-ciel-600 flex items-center space-x-1"
+                    title="Réinitialiser les filtres"
+                  >
+                    <X className="w-3 h-3" />
+                    <span>Réinitialiser</span>
+                  </button>
+                )}
+              </div>
+              
+              {/* Filtres pour l'historique */}
+              {planningSelectionne && (
+                <div className="space-y-2 mb-3">
+                  <div className="flex items-center space-x-2">
+                    <Filter className="w-4 h-4 text-gris-500" />
+                    <span className="text-xs font-medium text-gris-600">Filtrer par date :</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-xs text-gris-600 block mb-1">Date début</label>
+                      <input
+                        type="date"
+                        value={filtreDateDebut}
+                        onChange={(e) => {
+                          setFiltreDateDebut(e.target.value);
+                          if (planningSelectionne) {
+                            chargerHistorique(planningSelectionne);
+                          }
+                        }}
+                        className="w-full text-xs px-2 py-1 border border-gris-300 rounded focus:ring-1 focus:ring-bleu-ciel-500 focus:border-transparent"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-gris-600 block mb-1">Date fin</label>
+                      <input
+                        type="date"
+                        value={filtreDateFin}
+                        onChange={(e) => {
+                          setFiltreDateFin(e.target.value);
+                          if (planningSelectionne) {
+                            chargerHistorique(planningSelectionne);
+                          }
+                        }}
+                        className="w-full text-xs px-2 py-1 border border-gris-300 rounded focus:ring-1 focus:ring-bleu-ciel-500 focus:border-transparent"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {planningSelectionne ? (
@@ -262,7 +457,7 @@ function Historique() {
                 </div>
               ) : (
                 <div className="divide-y divide-gris-200 max-h-[600px] overflow-y-auto">
-                  {historique.map((entree) => (
+                  {historiqueFiltre.map((entree) => (
                     <div key={entree.id_historique} className="p-4">
                       <div className="flex items-start space-x-3">
                         <div className="bg-bleu-ciel-100 p-2 rounded-full">
@@ -301,9 +496,11 @@ function Historique() {
                       </div>
                     </div>
                   ))}
-                  {historique.length === 0 && (
+                  {historiqueFiltre.length === 0 && (
                     <div className="p-8 text-center text-gris-500">
-                      Aucune modification enregistrée
+                      {historique.length === 0
+                        ? 'Aucune modification enregistrée'
+                        : 'Aucune modification ne correspond aux filtres'}
                     </div>
                   )}
                 </div>
